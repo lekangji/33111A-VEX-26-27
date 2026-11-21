@@ -1,0 +1,24 @@
+# Compiled Object files
+*.o
+*.obj
+
+# Executables
+*.bin
+*.elf
+
+# PROS
+bin/
+.vscode/
+.cache/
+temp.log
+temp.errors
+*.ini
+/compile_commands.json
+.d/
+
+/docs/
+/.impeccable/
+
+
+/DESIGN.md
+/PRODUCT.md

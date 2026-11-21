@@ -1,0 +1,19 @@
+#pragma once
+
+#pragma region AUTON  /*### AUTON VARIABLES ###*/
+extern int autonSelection;  // ### DEFAULT AUTON INDEX
+
+enum class AllianceColor {
+    RED,
+    BLUE
+};
+
+struct AutonRoute {
+    const char* name;
+    AllianceColor alliance;
+};
+
+extern const AutonRoute autonRoutes[];
+extern const int NUM_AUTONS;
+
+#pragma endregion
