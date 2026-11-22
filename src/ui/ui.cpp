@@ -7,7 +7,6 @@
 #include "autonomous/auton_selector.hpp"
 #include "ui/pose_history.hpp"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -17,11 +16,54 @@
 namespace brain_ui {
 namespace {
 
+namespace palette {
+constexpr lv_color_t rgb(const std::uint32_t hex) {
+    return LV_COLOR_MAKE(static_cast<std::uint8_t>(hex >> 16), static_cast<std::uint8_t>(hex >> 8),
+                         static_cast<std::uint8_t>(hex));
+}
+
+constexpr auto BACKGROUND = rgb(0x071018);
+constexpr auto SURFACE = rgb(0x101C27);
+constexpr auto INSET_SURFACE = rgb(0x111F2A);
+constexpr auto ACCENT_SURFACE = rgb(0x183D4A);
+constexpr auto BORDER = rgb(0x31485C);
+constexpr auto TEXT = rgb(0xF2F7FA);
+constexpr auto MUTED = rgb(0xA8B9C9);
+constexpr auto ACCENT = rgb(0x19D3E6);
+constexpr auto SUCCESS = rgb(0x42D392);
+constexpr auto WARNING = rgb(0xFFBC66);
+constexpr auto ERROR = rgb(0xFF5A67);
+constexpr auto CONFIRM = rgb(0x176B50);
+constexpr auto PENDING = rgb(0xC77A00);
+constexpr auto RED_IDLE = rgb(0x54242D);
+constexpr auto RED_ACTIVE = rgb(0xA62F40);
+constexpr auto BLUE_IDLE = rgb(0x183A70);
+constexpr auto BLUE_ACTIVE = rgb(0x245BC7);
+constexpr auto GRID = rgb(0x243645);
+constexpr auto GRID_CENTER = rgb(0x536B7B);
+constexpr auto GOAL = rgb(0xD5B574);
+constexpr auto ROBOT = rgb(0xFFFFFF);
+}  // namespace palette
+
+constexpr int SPACE = 8;
+constexpr int HALF_SPACE = SPACE / 2;
+constexpr int TOUCH_SIZE = 48;
+constexpr int SCREEN_WIDTH = LV_HOR_RES_MAX;
+constexpr int SCREEN_HEIGHT = LV_VER_RES_MAX;
+constexpr int CONTENT_WIDTH = SCREEN_WIDTH - 2 * SPACE;
+constexpr int CONTENT_BOTTOM = SCREEN_HEIGHT - TOUCH_SIZE - SPACE;
+constexpr int ACTION_Y = CONTENT_BOTTOM - TOUCH_SIZE;
+constexpr int TELEMETRY_ROW = 3 * SPACE;
+constexpr int DETAIL_TEXT_X = SPACE + TOUCH_SIZE + SPACE;
+constexpr int DETAIL_TEXT_WIDTH = SCREEN_WIDTH - SPACE - DETAIL_TEXT_X;
+constexpr int DETAIL_BODY_Y = SPACE + TOUCH_SIZE + HALF_SPACE;
+constexpr int ROUTE_COLS = 3;
+constexpr int ROUTE_ROWS = 2;
+constexpr int ROUTE_WIDTH = (CONTENT_WIDTH - (ROUTE_COLS - 1) * SPACE) / ROUTE_COLS;
+constexpr int FIELD_PIXELS = 160;
+
 constexpr std::uint32_t UI_REFRESH_MS = 200;
 constexpr std::uint32_t TELEMETRY_REFRESH_MS = 250;
-constexpr int ROUTE_BUTTON_WIDTH = 148;
-constexpr int ROUTE_BUTTON_HEIGHT = 52;
-constexpr int FIELD_PIXELS = 168;
 
 struct MotorStatus {
     bool installed = false;
@@ -47,7 +89,7 @@ struct TelemetrySnapshot {
 };
 
 struct UiObjects {
-    lv_obj_t* routeButtons[6]{};
+    lv_obj_t* routeButtons[ROUTE_ROWS * ROUTE_COLS]{};
     lv_obj_t* routeStatus = nullptr;
     lv_obj_t* confirmButton = nullptr;
     lv_obj_t* confirmLabel = nullptr;
@@ -82,8 +124,6 @@ PoseHistory poseHistory;
 PoseSample currentPose{};
 bool poseReady = false;
 
-lv_color_t color(const std::uint32_t hex) { return lv_color_hex(hex); }
-
 void updateLabel(lv_obj_t* label, const char* text) {
     const char* previous = lv_label_get_text(label);
     if (!previous || std::strcmp(previous, text) != 0) lv_label_set_text(label, text);
@@ -108,24 +148,51 @@ const char* competitionMode() {
     return "DRIVER";
 }
 
-void setLabel(lv_obj_t* parent, lv_obj_t*& output, const int y, const lv_color_t textColor) {
-    output = lv_label_create(parent);
-    lv_obj_set_pos(output, 8, y);
-    lv_obj_set_width(output, 448);
-    lv_label_set_long_mode(output, LV_LABEL_LONG_CLIP);
-    lv_obj_set_style_text_color(output, textColor, 0);
-    lv_obj_set_style_text_font(output, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_text_line_space(output, 0, 0);
+lv_obj_t* createLabel(lv_obj_t* parent, int x, int y, int width, lv_color_t textColor = palette::TEXT,
+                      const lv_font_t* font = &lv_font_montserrat_16) {
+    lv_obj_t* label = lv_label_create(parent);
+    lv_obj_set_pos(label, x, y);
+    lv_obj_set_width(label, width);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_color(label, textColor, 0);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_line_space(label, 0, 0);
+    return label;
 }
 
-void styleButton(lv_obj_t* button, const lv_color_t background) {
-    lv_obj_set_style_bg_color(button, background, 0);
-    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
+void setBackground(lv_obj_t* object, lv_color_t background) {
+    lv_obj_set_style_bg_color(object, background, 0);
+    lv_obj_set_style_bg_opa(object, LV_OPA_COVER, 0);
+}
+
+lv_obj_t* createButton(lv_obj_t* parent, int x, int y, int width, lv_color_t background = palette::SURFACE) {
+    lv_obj_t* button = lv_button_create(parent);
+    lv_obj_set_pos(button, x, y);
+    lv_obj_set_size(button, width, TOUCH_SIZE);
+    setBackground(button, background);
     lv_obj_set_style_radius(button, 6, 0);
     lv_obj_set_style_border_width(button, 1, 0);
-    lv_obj_set_style_border_color(button, color(0x31485C), 0);
+    lv_obj_set_style_border_color(button, palette::BORDER, 0);
     lv_obj_set_style_shadow_width(button, 0, 0);
-    lv_obj_set_style_text_color(button, color(0xF2F7FA), 0);
+    lv_obj_set_style_pad_all(button, 0, 0);
+    lv_obj_set_style_text_color(button, palette::TEXT, 0);
+    return button;
+}
+
+lv_obj_t* createButtonLabel(lv_obj_t* button, const char* text) {
+    lv_obj_t* label = lv_label_create(button);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_16, 0);
+    lv_obj_center(label);
+    return label;
+}
+
+void createDetailHeader(lv_obj_t* page, lv_event_cb_t backClicked, const char* title) {
+    lv_obj_t* back = createButton(page, SPACE, SPACE, TOUCH_SIZE);
+    lv_obj_add_event_cb(back, backClicked, LV_EVENT_CLICKED, nullptr);
+    createButtonLabel(back, LV_SYMBOL_LEFT);
+    lv_label_set_text(createLabel(page, DETAIL_TEXT_X, SPACE, DETAIL_TEXT_WIDTH,
+                                 palette::TEXT, &lv_font_montserrat_20), title);
 }
 
 void stylePage(lv_obj_t* page) {
@@ -133,8 +200,7 @@ void stylePage(lv_obj_t* page) {
     lv_obj_set_style_pad_all(page, 0, 0);
     lv_obj_set_style_border_width(page, 0, 0);
     lv_obj_set_style_radius(page, 0, 0);
-    lv_obj_set_style_bg_color(page, color(0x071018), 0);
-    lv_obj_set_style_bg_opa(page, LV_OPA_COVER, 0);
+    setBackground(page, palette::BACKGROUND);
     lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
 }
 
@@ -163,7 +229,7 @@ void drawField(lv_event_t* event) {
 
     for (int index = 1; index < 6; ++index) {
         const float offset = -FIELD_HALF_IN + index * (2 * FIELD_HALF_IN / 6);
-        const lv_color_t stroke = color(index == 3 ? 0x536B7B : 0x243645);
+        const lv_color_t stroke = index == 3 ? palette::GRID_CENTER : palette::GRID;
         line(offset, -FIELD_HALF_IN, offset, FIELD_HALF_IN, stroke, 1);
         line(-FIELD_HALF_IN, offset, FIELD_HALF_IN, offset, stroke, 1);
     }
@@ -175,7 +241,7 @@ void drawField(lv_event_t* event) {
                              static_cast<int>(point.x) + 3, static_cast<int>(point.y) + 3};
         lv_draw_rect_dsc_t dsc;
         lv_draw_rect_dsc_init(&dsc);
-        dsc.bg_color = color(0xD5B574);
+        dsc.bg_color = palette::GOAL;
         dsc.radius = 1;
         lv_draw_rect(layer, &dsc, &area);
     }
@@ -185,7 +251,7 @@ void drawField(lv_event_t* event) {
         const auto& sample = poseHistory.at(index).pose;
         if (previous.x == sample.x && previous.y == sample.y) continue;
         if (!insideField(previous) || !insideField(sample)) continue;
-        line(previous.x, previous.y, sample.x, sample.y, color(0x19D3E6), 2);
+        line(previous.x, previous.y, sample.x, sample.y, palette::ACCENT, 2);
     }
     if (!poseReady || !insideField(currentPose.pose)) return;
 
@@ -201,7 +267,7 @@ void drawField(lv_event_t* event) {
     for (int index = 1; index < 4; ++index) {
         lv_draw_line_dsc_t dsc;
         lv_draw_line_dsc_init(&dsc);
-        dsc.color = color(0xFFFFFF);
+        dsc.color = palette::ROBOT;
         dsc.width = 2;
         dsc.p1 = arrow[index - 1];
         dsc.p2 = arrow[index];
@@ -247,24 +313,28 @@ void historyClicked(lv_event_t* event) {
     lv_obj_remove_flag(ui.historyPage, LV_OBJ_FLAG_HIDDEN);
 }
 
+lv_color_t routeColor(int index, bool selected = false) {
+    if (autonRoutes[index].alliance == AllianceColor::RED) return selected ? palette::RED_ACTIVE : palette::RED_IDLE;
+    return selected ? palette::BLUE_ACTIVE : palette::BLUE_IDLE;
+}
+
 void refreshAutonUi() {
     if (!selectionModel.has_value()) return;
 
     const bool editing = selectionModel->editingAllowed();
+    const bool pending = selectionModel->hasPendingSelection();
     const int selected = selectionModel->selectedIndex();
     const int confirmed = selectionModel->confirmedIndex();
 
-    for (int index = 0; index < NUM_AUTONS && index < 6; ++index) {
+    for (int index = 0; index < NUM_AUTONS && index < ROUTE_ROWS * ROUTE_COLS; ++index) {
         lv_obj_t* button = ui.routeButtons[index];
         if (button == nullptr) continue;
 
-        const bool redAlliance = autonRoutes[index].alliance == AllianceColor::RED;
-        const lv_color_t idle = color(redAlliance ? 0x54242D : 0x183A70);
-        const lv_color_t active = color(redAlliance ? 0xA62F40 : 0x245BC7);
-        lv_obj_set_style_bg_color(button, index == selected ? active : idle, 0);
-        lv_obj_set_style_border_width(button, index == selected ? 3 : 1, 0);
-        lv_obj_set_style_border_color(button,
-                                      index == confirmed ? color(0x42D392) : color(0x19D3E6), 0);
+        const bool isSelected = index == selected;
+        const auto border = index == confirmed ? palette::SUCCESS : isSelected ? palette::ACCENT : palette::BORDER;
+        lv_obj_set_style_bg_color(button, routeColor(index, isSelected), 0);
+        lv_obj_set_style_border_width(button, isSelected ? 3 : 1, 0);
+        lv_obj_set_style_border_color(button, border, 0);
 
         if (editing) {
             lv_obj_remove_state(button, LV_STATE_DISABLED);
@@ -274,21 +344,22 @@ void refreshAutonUi() {
     }
 
     if (confirmed >= 0 && confirmed < NUM_AUTONS) {
-        if (selectionModel->hasPendingSelection()) {
+        if (pending) {
             lv_label_set_text_fmt(ui.routeStatus, "PENDING: %s  |  %s", autonRoutes[selected].name, competitionMode());
             lv_label_set_text(ui.confirmLabel, "CONFIRM ROUTE");
-            lv_obj_set_style_bg_color(ui.confirmButton, color(0xC77A00), 0);
         } else {
             lv_label_set_text_fmt(ui.routeStatus, "READY: %s  |  %s", autonRoutes[confirmed].name, competitionMode());
             lv_label_set_text(ui.confirmLabel, editing ? "ROUTE CONFIRMED" : competitionMode());
-            lv_obj_set_style_bg_color(ui.confirmButton, color(0x176B50), 0);
         }
+        updateTextColor(ui.routeStatus, pending ? palette::WARNING : palette::SUCCESS);
+        updateTextColor(ui.confirmLabel, pending ? palette::BACKGROUND : palette::TEXT);
+        lv_obj_set_style_bg_color(ui.confirmButton, pending ? palette::PENDING : palette::CONFIRM, 0);
     } else {
         lv_label_set_text(ui.routeStatus, "NO AUTON ROUTES");
         lv_label_set_text(ui.confirmLabel, "UNAVAILABLE");
     }
 
-    if (editing && selectionModel->hasPendingSelection()) {
+    if (editing && pending) {
         lv_obj_remove_state(ui.confirmButton, LV_STATE_DISABLED);
     } else {
         lv_obj_add_state(ui.confirmButton, LV_STATE_DISABLED);
@@ -389,7 +460,7 @@ void refreshOverview(const TelemetrySnapshot& snapshot, const char* mode) {
     } else {
         updateLabel(ui.statusMotors, "Motors: %u faults  " LV_SYMBOL_RIGHT, snapshot.motorFaultCount);
     }
-    updateTextColor(ui.statusMotors, color(snapshot.motorsHealthy ? 0x42D392 : 0xFF5A67));
+    updateTextColor(ui.statusMotors, snapshot.motorsHealthy ? palette::SUCCESS : palette::ERROR);
     updateLabel(ui.statusPose, "X %.1f in   Y %.1f in   H %.1f deg",
                 snapshot.pose.x, snapshot.pose.y, snapshot.pose.theta);
 }
@@ -411,7 +482,7 @@ void refreshMotors(const TelemetrySnapshot& snapshot) {
         } else {
             updateLabel(label, "P%02d %s\nDISCONNECTED", entry.port, entry.name);
         }
-        updateTextColor(label, color(!motor.installed || overheated ? 0xFF5A67 : 0x42D392));
+        updateTextColor(label, !motor.installed || overheated ? palette::ERROR : palette::SUCCESS);
     }
 }
 
@@ -431,7 +502,7 @@ void refreshField(bool redrawMap) {
     updateLabel(ui.fieldTime, "Uptime   %u:%02u", seconds / 60, seconds % 60);
     updateLabel(ui.fieldState, !poseReady ? "Waiting for odometry" : stale ? "Pose data stale" :
                 !onField ? "Pose outside field" : "Odometry estimate");
-    updateTextColor(ui.fieldState, color(stale || !onField ? 0xFFBC66 : 0x19D3E6));
+    updateTextColor(ui.fieldState, stale || !onField ? palette::WARNING : palette::ACCENT);
     if (redrawMap) lv_obj_invalidate(ui.fieldMap);
 }
 
@@ -468,35 +539,21 @@ void refreshUi(lv_timer_t*) {
 void createAutonTab(lv_obj_t* tab) {
     stylePage(tab);
 
-    for (int index = 0; index < NUM_AUTONS && index < 6; ++index) {
-        lv_obj_t* button = lv_button_create(tab);
+    for (int index = 0; index < NUM_AUTONS && index < ROUTE_ROWS * ROUTE_COLS; ++index) {
+        const int x = SPACE + (index % ROUTE_COLS) * (ROUTE_WIDTH + SPACE);
+        const int y = SPACE + (index / ROUTE_COLS) * (TOUCH_SIZE + SPACE);
+        lv_obj_t* button = createButton(tab, x, y, ROUTE_WIDTH, routeColor(index));
         ui.routeButtons[index] = button;
-        lv_obj_set_size(button, ROUTE_BUTTON_WIDTH, ROUTE_BUTTON_HEIGHT);
-        lv_obj_set_pos(button, 4 + (index % 3) * 154, 2 + (index / 3) * 56);
-        styleButton(button, color(index < 3 ? 0x54242D : 0x183A70));
         lv_obj_add_event_cb(button, routeClicked, LV_EVENT_CLICKED,
                             reinterpret_cast<void*>(static_cast<std::intptr_t>(index)));
-
-        lv_obj_t* label = lv_label_create(button);
-        lv_label_set_text(label, autonRoutes[index].name);
-        lv_obj_set_style_text_font(label, &lv_font_montserrat_16, 0);
-        lv_obj_center(label);
+        createButtonLabel(button, autonRoutes[index].name);
     }
 
-    ui.routeStatus = lv_label_create(tab);
-    lv_obj_set_pos(ui.routeStatus, 8, 116);
-    lv_obj_set_width(ui.routeStatus, 448);
-    lv_obj_set_style_text_color(ui.routeStatus, color(0xF2F7FA), 0);
-    lv_obj_set_style_text_font(ui.routeStatus, &lv_font_montserrat_14, 0);
-
-    ui.confirmButton = lv_button_create(tab);
-    lv_obj_set_size(ui.confirmButton, 448, 48);
-    lv_obj_align(ui.confirmButton, LV_ALIGN_BOTTOM_MID, 0, -4);
-    styleButton(ui.confirmButton, color(0x176B50));
+    constexpr int statusY = ROUTE_ROWS * (TOUCH_SIZE + SPACE) + HALF_SPACE;
+    ui.routeStatus = createLabel(tab, SPACE, statusY, CONTENT_WIDTH, palette::TEXT, &lv_font_montserrat_14);
+    ui.confirmButton = createButton(tab, SPACE, ACTION_Y, CONTENT_WIDTH, palette::CONFIRM);
     lv_obj_add_event_cb(ui.confirmButton, confirmClicked, LV_EVENT_CLICKED, nullptr);
-    ui.confirmLabel = lv_label_create(ui.confirmButton);
-    lv_obj_set_style_text_font(ui.confirmLabel, &lv_font_montserrat_16, 0);
-    lv_obj_center(ui.confirmLabel);
+    ui.confirmLabel = createButtonLabel(ui.confirmButton, "");
 }
 
 void createStatusTab(lv_obj_t* tab) {
@@ -504,62 +561,43 @@ void createStatusTab(lv_obj_t* tab) {
 
     ui.statusOverview = lv_obj_create(tab);
     ui.motorPage = lv_obj_create(tab);
-    for (lv_obj_t* page : {ui.statusOverview, ui.motorPage}) {
-        stylePage(page);
-    }
+    stylePage(ui.statusOverview);
+    stylePage(ui.motorPage);
     lv_obj_add_flag(ui.motorPage, LV_OBJ_FLAG_HIDDEN);
 
-    setLabel(ui.statusOverview, ui.statusMode, 8, color(0x19D3E6));
-    lv_obj_set_width(ui.statusMode, 160);
-    setLabel(ui.statusOverview, ui.statusAuton, 8, color(0xF2F7FA));
-    lv_obj_set_x(ui.statusAuton, 184);
-    lv_obj_set_width(ui.statusAuton, 280);
-    setLabel(ui.statusOverview, ui.statusBattery, 36, color(0xF2F7FA));
-    lv_obj_set_style_text_font(ui.statusBattery, &lv_font_montserrat_24, 0);
-    setLabel(ui.statusOverview, ui.statusBatteryDetail, 68, color(0xA8B9C9));
-    setLabel(ui.statusOverview, ui.statusConnections, 94, color(0xA8B9C9));
-    lv_obj_set_style_text_font(ui.statusConnections, &lv_font_montserrat_14, 0);
-    setLabel(ui.statusOverview, ui.statusPose, 118, color(0xF2F7FA));
-    lv_obj_set_style_text_font(ui.statusPose, &lv_font_montserrat_14, 0);
+    constexpr int modeWidth = 160;
+    constexpr int routeX = SPACE + modeWidth + SPACE;
+    constexpr int batteryY = SPACE + TELEMETRY_ROW + HALF_SPACE;
+    constexpr int batteryDetailY = batteryY + 4 * SPACE;
+    lv_obj_t* overview = ui.statusOverview;
+    ui.statusMode = createLabel(overview, SPACE, SPACE, modeWidth, palette::ACCENT);
+    ui.statusAuton = createLabel(overview, routeX, SPACE, SCREEN_WIDTH - SPACE - routeX);
+    ui.statusBattery = createLabel(overview, SPACE, batteryY, CONTENT_WIDTH, palette::TEXT, &lv_font_montserrat_24);
+    ui.statusBatteryDetail = createLabel(overview, SPACE, batteryDetailY, CONTENT_WIDTH, palette::MUTED);
+    ui.statusConnections = createLabel(overview, SPACE, batteryDetailY + TELEMETRY_ROW, CONTENT_WIDTH,
+                                       palette::MUTED, &lv_font_montserrat_14);
+    ui.statusPose = createLabel(overview, SPACE, batteryDetailY + 2 * TELEMETRY_ROW, CONTENT_WIDTH,
+                                palette::TEXT, &lv_font_montserrat_14);
 
-    lv_obj_t* motorLink = lv_button_create(ui.statusOverview);
-    lv_obj_set_pos(motorLink, 8, 140);
-    lv_obj_set_size(motorLink, 448, 48);
-    styleButton(motorLink, color(0x101C27));
-    lv_obj_set_style_pad_all(motorLink, 0, 0);
-    lv_obj_set_style_border_width(motorLink, 0, 0);
-    setLabel(motorLink, ui.statusMotors, 0, color(0x42D392));
-    lv_obj_align(ui.statusMotors, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_t* motorLink = createButton(overview, SPACE, ACTION_Y, CONTENT_WIDTH);
+    ui.statusMotors = createLabel(motorLink, SPACE, 0, CONTENT_WIDTH - 2 * SPACE, palette::SUCCESS);
+    lv_obj_align(ui.statusMotors, LV_ALIGN_LEFT_MID, SPACE, 0);
     lv_obj_add_event_cb(motorLink, motorPageClicked, LV_EVENT_CLICKED, ui.motorPage);
 
-    lv_obj_t* back = lv_button_create(ui.motorPage);
-    lv_obj_set_pos(back, 8, 0);
-    lv_obj_set_size(back, 48, 48);
-    styleButton(back, color(0x101C27));
-    lv_obj_add_event_cb(back, motorPageClicked, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t* backLabel = lv_label_create(back);
-    lv_label_set_text(backLabel, LV_SYMBOL_LEFT);
-    lv_obj_center(backLabel);
-    lv_obj_t* title = nullptr;
-    setLabel(ui.motorPage, title, 8, color(0xF2F7FA));
-    lv_obj_set_pos(title, 64, 8);
-    lv_obj_set_width(title, 384);
-    lv_label_set_text(title, "Motor health");
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_20, 0);
-    lv_obj_t* subtitle = nullptr;
-    setLabel(ui.motorPage, subtitle, 32, color(0xA8B9C9));
-    lv_obj_set_x(subtitle, 64);
-    lv_obj_set_width(subtitle, 384);
-    lv_obj_set_style_text_font(subtitle, &lv_font_montserrat_14, 0);
+    createDetailHeader(ui.motorPage, motorPageClicked, "Motor health");
+    lv_obj_t* subtitle = createLabel(ui.motorPage, DETAIL_TEXT_X, SPACE + TELEMETRY_ROW, DETAIL_TEXT_WIDTH,
+                                    palette::MUTED, &lv_font_montserrat_14);
     lv_label_set_text_fmt(subtitle, "Temperature / speed / current  |  Hot >= %d C", MOTOR_OVERHEAT_THRESHOLD);
 
     ui.motorLabels.resize(NUM_MOTORS);
+    constexpr int columnWidth = (CONTENT_WIDTH - SPACE) / 2;
     const int rows = (NUM_MOTORS + 1) / 2;
+    const int motorRow = 2 * lv_font_get_line_height(&lv_font_montserrat_14);
     for (int index = 0; index < NUM_MOTORS; ++index) {
-        setLabel(ui.motorPage, ui.motorLabels[index], 50 + (index % rows) * 28, color(0xA8B9C9));
-        lv_obj_set_x(ui.motorLabels[index], 8 + (index / rows) * 232);
-        lv_obj_set_width(ui.motorLabels[index], 224);
-        lv_obj_set_style_text_font(ui.motorLabels[index], &lv_font_montserrat_14, 0);
+        const int x = SPACE + (index / rows) * (columnWidth + SPACE);
+        const int y = DETAIL_BODY_Y + (index % rows) * motorRow;
+        ui.motorLabels[index] = createLabel(ui.motorPage, x, y, columnWidth, palette::MUTED,
+                                            &lv_font_montserrat_14);
     }
 }
 
@@ -571,94 +609,61 @@ void createFieldTab(lv_obj_t* tab) {
     stylePage(ui.historyPage);
     lv_obj_add_flag(ui.historyPage, LV_OBJ_FLAG_HIDDEN);
 
-    ui.fieldMap = lv_obj_create(ui.fieldPage);
-    lv_obj_set_pos(ui.fieldMap, 12, 6);
+    lv_obj_t* field = ui.fieldPage;
+    ui.fieldMap = lv_obj_create(field);
+    lv_obj_set_pos(ui.fieldMap, SPACE, SPACE);
     lv_obj_set_size(ui.fieldMap, FIELD_PIXELS, FIELD_PIXELS);
     lv_obj_set_style_pad_all(ui.fieldMap, 0, 0);
     lv_obj_set_style_radius(ui.fieldMap, 0, 0);
-    lv_obj_set_style_bg_color(ui.fieldMap, color(0x111F2A), 0);
-    lv_obj_set_style_bg_opa(ui.fieldMap, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(ui.fieldMap, color(0xA8B9C9), 0);
+    setBackground(ui.fieldMap, palette::INSET_SURFACE);
+    lv_obj_set_style_border_color(ui.fieldMap, palette::MUTED, 0);
     lv_obj_set_style_border_width(ui.fieldMap, 1, 0);
     lv_obj_remove_flag(ui.fieldMap, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(ui.fieldMap, drawField, LV_EVENT_DRAW_MAIN, nullptr);
 
-    lv_obj_t* caption = nullptr;
-    setLabel(ui.fieldPage, caption, 176, color(0xA8B9C9));
-    lv_obj_set_width(caption, 196);
-    lv_obj_set_style_text_font(caption, &lv_font_montserrat_14, 0);
+    lv_obj_t* caption = createLabel(field, SPACE, SPACE + FIELD_PIXELS + HALF_SPACE, FIELD_PIXELS,
+                                    palette::MUTED, &lv_font_montserrat_14);
     lv_label_set_text(caption, "Center (0,0) | +Y up");
 
-    lv_obj_t* xLabel = nullptr;
-    lv_obj_t* yLabel = nullptr;
-    setLabel(ui.fieldPage, xLabel, 6, color(0xA8B9C9));
-    setLabel(ui.fieldPage, yLabel, 6, color(0xA8B9C9));
-    lv_obj_set_x(xLabel, 208);
-    lv_obj_set_x(yLabel, 340);
-    lv_obj_set_width(xLabel, 116);
-    lv_obj_set_width(yLabel, 124);
-    lv_label_set_text(xLabel, "X / inches");
-    lv_label_set_text(yLabel, "Y / inches");
+    constexpr int detailsX = SPACE + FIELD_PIXELS + SPACE;
+    constexpr int detailsWidth = SCREEN_WIDTH - SPACE - detailsX;
+    constexpr int coordinateWidth = (detailsWidth - SPACE) / 2;
+    constexpr int yColumnX = detailsX + coordinateWidth + SPACE;
+    constexpr int coordinateY = 3 * SPACE + HALF_SPACE;
+    constexpr int headingY = 8 * SPACE;
+    lv_label_set_text(createLabel(field, detailsX, SPACE, coordinateWidth, palette::MUTED), "X / inches");
+    lv_label_set_text(createLabel(field, yColumnX, SPACE, coordinateWidth, palette::MUTED), "Y / inches");
+    ui.fieldX = createLabel(field, detailsX, coordinateY, coordinateWidth, palette::TEXT, &lv_font_montserrat_24);
+    ui.fieldY = createLabel(field, yColumnX, coordinateY, coordinateWidth, palette::TEXT, &lv_font_montserrat_24);
+    ui.fieldHeading = createLabel(field, detailsX, headingY, detailsWidth);
+    ui.fieldTime = createLabel(field, detailsX, headingY + TELEMETRY_ROW, detailsWidth, palette::MUTED);
+    ui.fieldState = createLabel(field, detailsX, headingY + 2 * TELEMETRY_ROW, detailsWidth,
+                                palette::ACCENT, &lv_font_montserrat_14);
 
-    setLabel(ui.fieldPage, ui.fieldX, 28, color(0xF2F7FA));
-    setLabel(ui.fieldPage, ui.fieldY, 28, color(0xF2F7FA));
-    lv_obj_set_x(ui.fieldX, 208);
-    lv_obj_set_x(ui.fieldY, 340);
-    for (lv_obj_t* value : {ui.fieldX, ui.fieldY}) {
-        lv_obj_set_width(value, 124);
-        lv_obj_set_style_text_font(value, &lv_font_montserrat_24, 0);
-    }
-    setLabel(ui.fieldPage, ui.fieldHeading, 64, color(0xF2F7FA));
-    setLabel(ui.fieldPage, ui.fieldTime, 88, color(0xA8B9C9));
-    setLabel(ui.fieldPage, ui.fieldState, 112, color(0x19D3E6));
-    for (lv_obj_t* label : {ui.fieldHeading, ui.fieldTime, ui.fieldState}) {
-        lv_obj_set_x(label, 208);
-        lv_obj_set_width(label, 256);
-    }
-    lv_obj_set_style_text_font(ui.fieldState, &lv_font_montserrat_14, 0);
-
-    lv_obj_t* log = lv_button_create(ui.fieldPage);
-    lv_obj_set_pos(log, 208, 140);
-    lv_obj_set_size(log, 256, 48);
-    styleButton(log, color(0x183D4A));
+    lv_obj_t* log = createButton(field, detailsX, ACTION_Y, detailsWidth, palette::ACCENT_SURFACE);
     lv_obj_add_event_cb(log, historyClicked, LV_EVENT_CLICKED, ui.historyPage);
-    lv_obj_t* logLabel = lv_label_create(log);
-    lv_label_set_text(logLabel, "POSITION LOG  " LV_SYMBOL_RIGHT);
-    lv_obj_center(logLabel);
+    createButtonLabel(log, "POSITION LOG  " LV_SYMBOL_RIGHT);
 
-    lv_obj_t* back = lv_button_create(ui.historyPage);
-    lv_obj_set_pos(back, 8, 2);
-    lv_obj_set_size(back, 48, 48);
-    styleButton(back, color(0x101C27));
-    lv_obj_add_event_cb(back, historyClicked, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t* backLabel = lv_label_create(back);
-    lv_label_set_text(backLabel, LV_SYMBOL_LEFT);
-    lv_obj_center(backLabel);
-    lv_obj_t* title = nullptr;
-    setLabel(ui.historyPage, title, 2, color(0xF2F7FA));
-    lv_obj_set_pos(title, 68, 2);
-    lv_obj_set_width(title, 396);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_20, 0);
-    lv_label_set_text(title, "Position history / last 2 min");
-    setLabel(ui.historyPage, ui.historySummary, 28, color(0xA8B9C9));
-    lv_obj_set_x(ui.historySummary, 68);
-    lv_obj_set_width(ui.historySummary, 396);
-    lv_obj_set_style_text_font(ui.historySummary, &lv_font_montserrat_14, 0);
+    createDetailHeader(ui.historyPage, historyClicked, "Position history / last 2 min");
+    ui.historySummary = createLabel(ui.historyPage, DETAIL_TEXT_X, SPACE + TELEMETRY_ROW, DETAIL_TEXT_WIDTH,
+                                    palette::MUTED, &lv_font_montserrat_14);
 
     ui.historyTable = lv_table_create(ui.historyPage);
-    lv_obj_set_pos(ui.historyTable, 8, 54);
-    lv_obj_set_size(ui.historyTable, 456, 136);
+    lv_obj_set_pos(ui.historyTable, SPACE, DETAIL_BODY_Y);
+    lv_obj_set_size(ui.historyTable, CONTENT_WIDTH, CONTENT_BOTTOM - DETAIL_BODY_Y);
     lv_obj_set_scroll_dir(ui.historyTable, LV_DIR_VER);
-    lv_table_set_column_count(ui.historyTable, 4);
-    for (int col = 0; col < 4; ++col) lv_table_set_column_width(ui.historyTable, col, 112);
-    lv_obj_set_style_bg_color(ui.historyTable, color(0x071018), 0);
+    constexpr int columns = 4;
+    lv_table_set_column_count(ui.historyTable, columns);
+    for (int col = 0; col < columns; ++col) lv_table_set_column_width(ui.historyTable, col, CONTENT_WIDTH / columns);
+    setBackground(ui.historyTable, palette::BACKGROUND);
     lv_obj_set_style_border_width(ui.historyTable, 0, 0);
+    lv_obj_set_style_pad_all(ui.historyTable, 0, 0);
     lv_obj_set_style_text_font(ui.historyTable, &lv_font_montserrat_14, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(ui.historyTable, color(0xF2F7FA), LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(ui.historyTable, color(0x111F2A), LV_PART_ITEMS);
-    lv_obj_set_style_border_color(ui.historyTable, color(0x243645), LV_PART_ITEMS);
-    lv_obj_set_style_pad_ver(ui.historyTable, 6, LV_PART_ITEMS);
-    lv_obj_set_style_pad_hor(ui.historyTable, 8, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(ui.historyTable, palette::TEXT, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(ui.historyTable, palette::INSET_SURFACE, LV_PART_ITEMS);
+    lv_obj_set_style_border_color(ui.historyTable, palette::GRID, LV_PART_ITEMS);
+    lv_obj_set_style_pad_ver(ui.historyTable, HALF_SPACE, LV_PART_ITEMS);
+    lv_obj_set_style_pad_hor(ui.historyTable, SPACE, LV_PART_ITEMS);
 }
 
 }  // namespace
@@ -668,19 +673,16 @@ void initialize() {
 
     lv_obj_t* screen = lv_screen_active();
     lv_obj_clean(screen);
-    lv_obj_set_style_bg_color(screen, color(0x071018), 0);
-    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    setBackground(screen, palette::BACKGROUND);
 
     lv_obj_t* tabs = lv_tabview_create(screen);
     lv_obj_set_size(tabs, lv_pct(100), lv_pct(100));
-    lv_obj_set_style_bg_color(tabs, color(0x071018), 0);
-    lv_obj_set_style_bg_opa(tabs, LV_OPA_COVER, 0);
-    lv_tabview_set_tab_bar_size(tabs, 48);
+    setBackground(tabs, palette::BACKGROUND);
+    lv_tabview_set_tab_bar_size(tabs, TOUCH_SIZE);
 
     lv_obj_t* tabBar = lv_tabview_get_tab_bar(tabs);
-    lv_obj_set_style_bg_color(tabBar, color(0x101C27), 0);
-    lv_obj_set_style_bg_opa(tabBar, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(tabBar, color(0x91A4B4), 0);
+    setBackground(tabBar, palette::SURFACE);
+    lv_obj_set_style_text_color(tabBar, palette::MUTED, 0);
     lv_obj_set_style_text_font(tabBar, &lv_font_montserrat_14, 0);
 
     createAutonTab(lv_tabview_add_tab(tabs, "AUTON"));
@@ -688,12 +690,13 @@ void initialize() {
     createFieldTab(lv_tabview_add_tab(tabs, "FIELD"));
     for (std::uint32_t index = 0; index < lv_obj_get_child_count(tabBar); ++index) {
         lv_obj_t* button = lv_obj_get_child(tabBar, index);
-        styleButton(button, color(0x101C27));
+        setBackground(button, palette::SURFACE);
         lv_obj_set_style_radius(button, 0, 0);
         lv_obj_set_style_border_width(button, 0, 0);
-        lv_obj_set_style_text_color(button, color(0xA8B9C9), 0);
-        lv_obj_set_style_bg_color(button, color(0x183D4A), LV_STATE_CHECKED);
-        lv_obj_set_style_text_color(button, color(0xF2F7FA), LV_STATE_CHECKED);
+        lv_obj_set_style_shadow_width(button, 0, 0);
+        lv_obj_set_style_text_color(button, palette::MUTED, 0);
+        lv_obj_set_style_bg_color(button, palette::ACCENT_SURFACE, LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(button, palette::ACCENT, LV_STATE_CHECKED);
     }
 
     refreshUi(nullptr);

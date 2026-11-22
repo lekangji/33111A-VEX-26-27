@@ -59,30 +59,24 @@ void setIntakeMode(IntakeMode mode) {
     }
 }
 
-void controlIntake(void* param) {
-    while (true) {
-        if (!pros::competition::is_autonomous()) {
-            if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_X)) {
-                intakeMode = (intakeMode == IntakeMode::HIGH_GOAL) ? IntakeMode::OFF : IntakeMode::HIGH_GOAL;
-            }
-            if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A)) {
-                intakeMode = (intakeMode == IntakeMode::MIDDLE_GOAL) ? IntakeMode::OFF : IntakeMode::MIDDLE_GOAL;
-            }
-            if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_B)) {
-                intakeMode = (intakeMode == IntakeMode::LOW_GOAL) ? IntakeMode::OFF : IntakeMode::LOW_GOAL;
-            }
-            if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_R2)) {
-                intakeMode = (intakeMode == IntakeMode::FORWARD) ? IntakeMode::OFF : IntakeMode::FORWARD;
-            }
-            if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_R1)) {
-                intakeMode = (intakeMode == IntakeMode::REVERSE) ? IntakeMode::OFF : IntakeMode::REVERSE;
-            }
-        }
-
-        setIntakeMode(intakeMode);
-
-        pros::delay(LOOP_DELAY);
+void controlIntake() {
+    if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_X)) {
+        intakeMode = (intakeMode == IntakeMode::HIGH_GOAL) ? IntakeMode::OFF : IntakeMode::HIGH_GOAL;
     }
+    if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A)) {
+        intakeMode = (intakeMode == IntakeMode::MIDDLE_GOAL) ? IntakeMode::OFF : IntakeMode::MIDDLE_GOAL;
+    }
+    if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_B)) {
+        intakeMode = (intakeMode == IntakeMode::LOW_GOAL) ? IntakeMode::OFF : IntakeMode::LOW_GOAL;
+    }
+    if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_R2)) {
+        intakeMode = (intakeMode == IntakeMode::FORWARD) ? IntakeMode::OFF : IntakeMode::FORWARD;
+    }
+    if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_R1)) {
+        intakeMode = (intakeMode == IntakeMode::REVERSE) ? IntakeMode::OFF : IntakeMode::REVERSE;
+    }
+
+    setIntakeMode(intakeMode);
 }
 
 void controlLoaderMech() {

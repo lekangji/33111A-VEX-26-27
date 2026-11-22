@@ -39,10 +39,10 @@ const int NUM_MOTORS = sizeof(motors) / sizeof(motors[0]);
 // drivetrain settings
 lemlib::Drivetrain drivetrain(&leftMotors,                 // left motor group
                               &rightMotors,                // right motor group
-                              10.6,                        // track width (dist between center of wheels width)
-                              lemlib::Omniwheel::NEW_325,  // using 3.25 omnis
-                              480,                         // drivetrain rpm
-                              5                            // horizontal drift is 6 (bc center traction - should be 8, 6 safer)
+                              10.25,                       // track width (dist between center of wheels width)
+                              lemlib::Omniwheel::NEW_275,  // using 2.75 in omnis
+                              360,                         // drivetrain rpm
+                              6                            // horizontal drift is 6 (bc center traction - should be 8, 6 safer)
 );
 
 // lateral motion controller
@@ -73,11 +73,11 @@ pros::Rotation horizontalEncoder(-9);  // horizontal tracking wheel on port 9, r
 lemlib::TrackingWheel horizontalTrackingWheel(&horizontalEncoder, lemlib::Omniwheel::NEW_2, -3.25);
 
 // sensors for odometry
-lemlib::OdomSensors odomSensors(nullptr,                   // apparently if two nullptrs for the vertical tracking wheels, it will use the drivetrain
-                                nullptr,                   // vertical tracking wheel 2
-                                &horizontalTrackingWheel,  // horizontal tracking wheel
-                                nullptr,                   // horizontal tracking wheel 2, set to nullptr as we don't have a second one
-                                &inertial                  // inertial sensor
+lemlib::OdomSensors odomSensors(nullptr,  // apparently if two nullptrs for the vertical tracking wheels, it will use the drivetrain
+                                nullptr,  // vertical tracking wheel 2
+                                nullptr,  //&horizontalTrackingWheel,  // horizontal tracking wheel
+                                nullptr,  // horizontal tracking wheel 2, set to nullptr as we don't have a second one
+                                nullptr   //&inertial                  // inertial sensor
 );
 
 // input curve for throttle input during driver control
@@ -145,7 +145,6 @@ bool macroInProgress = false;  // whether an teleop macro is currently running,
 #pragma endregion
 
 #pragma region TASKS  /*### TASKS ###*/
-pros::Task* controlIntakeTask = nullptr;
 pros::Task* controllerDisplayTask = nullptr;
 pros::Task* descoreMacroTask = nullptr;
 #pragma endregion
@@ -162,10 +161,6 @@ void initialize() {
 
     printf("Now initializing LVGL Brain UI...\n");
     brain_ui::initialize();
-
-    // Start intake control on start
-    controlIntakeTask = new pros::Task(controlIntake, nullptr, "Intake Control");
-    if (controlIntakeTask != nullptr) controlIntakeTask->set_priority(8);
 }
 
 void opcontrol() {
@@ -176,10 +171,8 @@ void opcontrol() {
 
     chassis.cancelAllMotions();  // cancel any auton motions
 
-    descoreMechDeployed = false;
-    descoreSolenoid.set_value(!descoreMechDeployed);
-
     while (true) {
+        controlIntake();
         controlDrivetrain();
         controlLoaderMech();
         controlDescoreMech();
