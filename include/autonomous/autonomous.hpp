@@ -8,6 +8,8 @@ enum class AllianceColor {
     BLUE
 };
 
+extern AllianceColor allianceColor;
+
 struct AutonRoute {
     const char* name;
     AllianceColor alliance;

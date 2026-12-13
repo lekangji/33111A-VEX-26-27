@@ -4,7 +4,7 @@ Team 33111A’s VEX V5 code for Override, the 2026–2027 VEX V5 Robotics Compet
 
 ## Robot software
 
-- **Driver control** — Arcade and tank drive, intake, and pneumatic loader and descore controls. [Driver code](src/driver/driver.cpp)
+- **Driver control** — Arcade and tank drive, intake, and pneumatic loader and descore controls. [Teleop code](src/teleop/teleop.cpp)
 - **Brain screen** — Select and confirm an autonomous route on the V5 Brain, view the robot’s position and pose history, and check motor health. [Brain UI](src/ui/ui.cpp)
 - **Odometry and vision** — LemLib tracks robot position and heading. The V5 AI Vision Sensor reads field AprilTags for odometry correction. [AI Vision](src/autonomous/ai_vision.cpp) · [Odometry fusion](src/autonomous/odom_fusion.cpp)
 - **Autonomous** — The selector has red and blue route slots. The routine bodies on `main` are placeholders. [Autonomous code](src/autonomous/autonomous.cpp)

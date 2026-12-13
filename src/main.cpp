@@ -2,35 +2,34 @@
 
 #include "autonomous/ai_vision.hpp"
 #include "autonomous/autonomous.hpp"
-#include "driver/driver.hpp"
-#include "driver/tasks.hpp"
 #include "robot.hpp"
+#include "teleop/tasks.hpp"
+#include "teleop/teleop.hpp"
 #include "ui/ui.hpp"
 
 #pragma region HARDWARE  /*### HARDWARE ###*/
 // # Pneumatics
-pros::adi::DigitalOut loaderSolenoid('A');      // loader solenoid
-pros::adi::DigitalOut descoreSolenoid('B');     // descoring solenoid
-pros::adi::DigitalOut middleGoalSolenoid('C');  // middle goal solenoid
-
-pros::Imu inertial(13);  // inertial sensor
+// none this year
 
 // # Motors
 // Drivetrain motor groups
-pros::MotorGroup leftMotors({-1, -11}, pros::MotorGears::blue);
+pros::MotorGroup leftMotors({-1, -12}, pros::MotorGears::blue);
 pros::MotorGroup rightMotors({10, 20}, pros::MotorGears::blue);
 
 // Intake motors
-pros::Motor intake(-2, pros::v5::MotorGears::blue, pros::v5::MotorUnits::degrees);
-pros::Motor topRoller(14, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees);
-pros::Motor middleRoller(-15, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees);
+pros::Motor intake(2, pros::v5::MotorGears::blue, pros::v5::MotorUnits::degrees);
+pros::MotorGroup lift({15, -16}, pros::v5::MotorGears::blue, pros::v5::MotorUnits::degrees);
+pros::Motor wrist(-19, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees);
+pros::Motor claw(-14, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees);
 
 MotorEntry motors[] = {
     {2, "int"},
-    {14, "top"},
-    {15, "mid"},
+    {15, "l1"},
+    {16, "l2"},
+    {19, "wrist"},
+    {14, "claw"},
     {1, "Ldr"},
-    {11, "Ldr"},
+    {12, "Ldr"},
     {10, "Rdr"},
     {20, "Rdr"},
 };
@@ -39,16 +38,16 @@ const int NUM_MOTORS = sizeof(motors) / sizeof(motors[0]);
 // drivetrain settings
 lemlib::Drivetrain drivetrain(&leftMotors,                 // left motor group
                               &rightMotors,                // right motor group
-                              10.25,                       // track width (dist between center of wheels width)
+                              10.75,                       // track width (dist between center of wheels width) - 10.25
                               lemlib::Omniwheel::NEW_275,  // using 2.75 in omnis
                               360,                         // drivetrain rpm
                               6                            // horizontal drift is 6 (bc center traction - should be 8, 6 safer)
 );
 
 // lateral motion controller
-lemlib::ControllerSettings lateralController(10,   // proportional gain (kP) (10) - 14.5
+lemlib::ControllerSettings lateralController(4,    // proportional gain (kP) (10) - 10
                                              0,    // integral gain (kI)
-                                             4,    // derivative gain (kD) (2) - 4.5
+                                             3,    // derivative gain (kD) (2) - 4
                                              3,    // anti windup
                                              1,    // small error range, in inches
                                              200,  // small error range timeout, in milliseconds
@@ -58,26 +57,31 @@ lemlib::ControllerSettings lateralController(10,   // proportional gain (kP) (10
 );
 
 // angular motion controller
-lemlib::ControllerSettings angularController(2.4,  // proportional gain (kP) (2) - 2.4
+lemlib::ControllerSettings angularController(1,    // proportional gain (kP) (2) - 2.4
                                              0,    // integral gain (kI)
-                                             20,   // derivative gain (kD) (10) - 20
+                                             2,    // derivative gain (kD) (10) - 20
                                              3,    // anti windup
-                                             1,    // small error range, in inches
-                                             100,  // small error range timeout, in milliseconds
-                                             3,    // large error range, in inches
+                                             0.5,  // small error range, in inches
+                                             150,  // small error range timeout, in milliseconds
+                                             1.5,  // large error range, in inches
                                              500,  // large error range timeout, in milliseconds
                                              0     // maximum acceleration (slew)
 );
 
-pros::Rotation horizontalEncoder(-9);  // horizontal tracking wheel on port 9, reversed
-lemlib::TrackingWheel horizontalTrackingWheel(&horizontalEncoder, lemlib::Omniwheel::NEW_2, -3.25);
+pros::Imu inertial(18);  // inertial sensor
+
+pros::Optical optical(11);  // optical sensor
+const int OPTICAL_INTEGRATION_TIME = 100;
+
+pros::Rotation horizontalEncoder(13);                                                               // horizontal tracking wheel on port 13
+lemlib::TrackingWheel horizontalTrackingWheel(&horizontalEncoder, lemlib::Omniwheel::NEW_2, -2.5);  // -2
 
 // sensors for odometry
-lemlib::OdomSensors odomSensors(nullptr,  // apparently if two nullptrs for the vertical tracking wheels, it will use the drivetrain
-                                nullptr,  // vertical tracking wheel 2
-                                nullptr,  //&horizontalTrackingWheel,  // horizontal tracking wheel
-                                nullptr,  // horizontal tracking wheel 2, set to nullptr as we don't have a second one
-                                nullptr   //&inertial                  // inertial sensor
+lemlib::OdomSensors odomSensors(nullptr,                   // apparently if two nullptrs for the vertical tracking wheels, it will use the drivetrain
+                                nullptr,                   // vertical tracking wheel 2
+                                &horizontalTrackingWheel,  // horizontal tracking wheel
+                                nullptr,                   // horizontal tracking wheel 2, set to nullptr as we don't have a second one
+                                &inertial                  // inertial sensor
 );
 
 // input curve for throttle input during driver control
@@ -106,6 +110,7 @@ const int LOOP_DELAY = 20;  // loop delay in milliseconds
 
 #pragma region AUTON  /*### AUTON VARIABLES ###*/
 int autonSelection = 3;  // ### DEFAULT AUTON INDEX
+AllianceColor allianceColor = AllianceColor::BLUE;
 
 const AutonRoute autonRoutes[] = {
     {"Red Nothing", AllianceColor::RED},    // 0
@@ -137,9 +142,7 @@ DriveMode driveMode = DriveMode::ARCADE;  // default drive mode
 
 // Hardware
 IntakeMode intakeMode = IntakeMode::OFF;
-
-bool loaderMechDeployed = false;
-bool descoreMechDeployed = false;
+DeploymentPhase deployment = DeploymentPhase::IDLE;
 
 bool macroInProgress = false;  // whether an teleop macro is currently running,
 #pragma endregion
@@ -155,6 +158,14 @@ void initialize() {
     inertial.reset();
     pros::delay(150);
     chassis.calibrate();
+
+    lift.set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
+    lift.set_gearing_all(pros::E_MOTOR_GEAR_BLUE);
+
+    wrist.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+    wrist.set_gearing(pros::E_MOTOR_GEAR_GREEN);
+    claw.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+    claw.set_gearing(pros::E_MOTOR_GEAR_GREEN);
 
     printf("Now initializing AI Vision Sensor on port %u...\n", robotvision::SENSOR_PORT);
     robotvision::initialize();
@@ -172,11 +183,11 @@ void opcontrol() {
     chassis.cancelAllMotions();  // cancel any auton motions
 
     while (true) {
-        controlIntake();
         controlDrivetrain();
-        controlLoaderMech();
-        controlDescoreMech();
+        controlIntake();
+        controlLift();
         controlMacros();
+
         pros::delay(LOOP_DELAY);
     }
 }

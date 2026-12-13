@@ -5,8 +5,7 @@
 extern pros::Task* descoreMacroTask;
 
 void controlDrivetrain();
-void setIntakeMode(IntakeMode mode);
+// void setIntakeMode(IntakeMode mode);
 void controlIntake();
-void controlLoaderMech();
-void controlDescoreMech();
+void controlLift();
 void controlMacros();
