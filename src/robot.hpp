@@ -2,38 +2,13 @@
 
 #include "lemlib/api.hpp"  // https://lemlib.readthedocs.io/en/stable/index.html
 #include "main.h"
+#include "subsystems/intake.hpp"
 
 /*### ENUMS ###*/
 #pragma region ENUMS
 enum class DriveMode {
     TANK,
     ARCADE
-};
-
-enum class IntakeMode {
-    OFF,
-    FORWARD,
-    REVERSE
-};
-
-enum class ClawState {
-    OFF,
-    RUNNING,
-    CAUGHT
-};
-
-enum class LiftInput {
-    IDLE,
-    RAISE,
-    LOWER,
-    BRAKE
-};
-
-enum class DeploymentPhase {
-    IDLE,
-    REVERSING_CLAW,
-    RAISING_LIFT,
-    RETURNING_WRIST
 };
 
 struct RumbleEvent {
@@ -53,10 +28,14 @@ struct MotorEntry {
 extern pros::MotorGroup leftMotors;
 extern pros::MotorGroup rightMotors;
 
-extern pros::Motor intake;
-extern pros::MotorGroup lift;
-extern pros::Motor wrist;
-extern pros::Motor claw;
+struct Robot {
+    Intake intake;
+    pros::MotorGroup lift;
+    pros::Motor wrist;
+    pros::Motor claw;
+};
+
+extern Robot robot;
 
 extern pros::Optical optical;
 extern const int OPTICAL_INTEGRATION_TIME;
@@ -92,10 +71,6 @@ extern const int NUM_RUMBLES;
 #pragma region GLOBAL VARIABLES
 // Drivetrain
 extern DriveMode driveMode;  // default drive mode
-
-// Hardware
-extern IntakeMode intakeMode;
-extern DeploymentPhase deployment;
 
 extern bool macroInProgress;  // whether an teleop macro is currently running,
 #pragma endregion

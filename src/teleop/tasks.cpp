@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "teleop/pid_test.hpp"
+
 void controllerDisplay(void* param) {
     const double driverStart = pros::millis();  // start time of driver control
 
@@ -15,6 +17,7 @@ void controllerDisplay(void* param) {
     std::string motorEvents;
 
     while (true) {  // a 400ms loop with delay bc controller slow
+        if (pid_test::display()) continue;
         // 1. Drive mode
         controller.print(0, 0, "Drive Mode: %s", (driveMode == DriveMode::TANK) ? "TANK  " : "ARCADE");
         pros::delay(100);
