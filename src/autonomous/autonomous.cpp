@@ -57,14 +57,14 @@ void autonomous() {
         case 3:    // Blue Nothing (Do nothing)
         case 4: {  // Blue Left
             // // 3pin toggle
-            chassis.setPose(60.4, 12.3, 90);
+            chassis.setPose(63.7, 12.3, 90);
             // lift.move_relative(450, 127);
             // colortoggle();
             // clamp.move(20);
             // pros::delay(750);
-            chassis.swingToHeading(135, lemlib::DriveSide::LEFT, 1500, {.minSpeed = 10, .earlyExitRange = 2.0f});
+            chassis.swingToHeading(130, lemlib::DriveSide::LEFT, 1500, {.minSpeed = 12, .earlyExitRange = 2.0f});
             // // chassis.turnToHeading(125, 1300, {.minSpeed = 20, .earlyExitRange = 1.0f});
-            chassis.moveToPoint(50.7, 20, 1600, {.forwards = false, .minSpeed = 35, .earlyExitRange = 1.5f});
+            chassis.moveToPoint(51.5, 19, 1600, {.forwards = false, .minSpeed = 35, .earlyExitRange = 1.5f});
             chassis.waitUntilDone();
             // lift.move_relative(-390, 127);
             // pros::delay(220);
@@ -82,7 +82,7 @@ void autonomous() {
             // cascade.move_relative(900, 127);
             chassis.turnToHeading(270, 1100, {.maxSpeed = 90});
             // clamp.move(40);
-            chassis.moveToPoint(41.9, 24.0, 1100, {.forwards = false, .maxSpeed = 90});
+            chassis.moveToPoint(40, 22.5, 1100, {.forwards = false, .maxSpeed = 90});
             chassis.waitUntilDone();
             // cascade.move_relative(-450, 127);  // just changed from 350
             // pros::delay(100);
@@ -112,14 +112,15 @@ void autonomous() {
             // cascade.move_absolute(0, 60);
             // clamp.move(127);
             chassis.turnToHeading(223, 1000, {.minSpeed = 20, .earlyExitRange = 3.0f});
-            chassis.moveToPoint(47.1, 46.3, 2200, {.forwards = false});  // grab cone-pin
+            chassis.moveToPoint(43.1, 43.6, 2200, {.forwards = false});  // grab cone-pin
             chassis.waitUntilDone();
             // cascade.move_relative(1000, 127);
             chassis.turnToHeading(90, 1100);
-            chassis.moveToPoint(27.4, 46.4, 1700, {.forwards = false});  // score cone-pin
+            chassis.moveToPoint(30.5, 46, 1700, {.forwards = false});  // score cone-pin
             // cascade.move_absolute(0, 60);
             // pros::delay(500);
             // clamp.move(0);
+            break;
         }
         case 5:  // Blue Right
         default:
