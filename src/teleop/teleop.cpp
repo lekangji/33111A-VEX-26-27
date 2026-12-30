@@ -7,12 +7,13 @@
 #include <numbers>
 #include <optional>
 
+#include "autonomous/autonomous.hpp"
 #include "lemlib/pid.hpp"
 
 namespace {
 constexpr std::uint32_t kClawRunOnMs = 1000;
 std::optional<std::uint32_t> clawRunOnStartedMs;
-}
+}  // namespace
 
 void controlDrivetrain() {
     // Toggle drive mode with right button
@@ -215,6 +216,9 @@ void controlLift() {
 }
 
 void controlMacros() {
+    if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_Y)) {
+        colortoggle();
+    }
     if (!MACROS_ENABLED) return;
     if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_Y)) {
         // test MACRO

@@ -5,36 +5,43 @@
 void colortoggle() {
     enum class Reading { UNKNOWN,
                          ALLY,
-                         OPPS };
+                         OPPS,
+                         FAR };
 
     const auto opticalColor = [] {
         // Sort by color
         const int proximity = optical.get_proximity();  // higher = closer
-        if (proximity <= 35) return Reading::UNKNOWN;
+        if (proximity <= 25) return Reading::FAR;
 
         // object detected
         const double hue = optical.get_hue();
-        if (hue >= 300 && hue <= 360)  // detected red
+        if (hue >= 330 && hue <= 360 || hue <= 15)  // detected red
             return allianceColor == AllianceColor::RED ? Reading::ALLY : Reading::OPPS;
-        if (hue >= 215 && hue <= 250)  // detected blue
+        if (hue >= 165 && hue <= 205)  // detected blue
             return allianceColor == AllianceColor::BLUE ? Reading::ALLY : Reading::OPPS;
         return Reading::UNKNOWN;
     };
 
     optical.set_led_pwm(100);
-    int ticker = 0;
     int allyTicks = 0;
     while (true) {
         const auto reading = opticalColor();
-        allyTicks = reading == Reading::ALLY ? allyTicks + 1 : 0;
-        ticker = reading == Reading::OPPS ? ticker + 1 : 0;
-        if (ticker >= 10) {
+        if (reading == Reading::OPPS || reading == Reading::UNKNOWN) {
             // pros::lcd::print(6, "bad block detected! %d %f", optical.get_proximity(), optical.get_hue());
-            intakeMode = IntakeMode::REVERSE;
+            intakeMode = IntakeMode::FORWARD;
+            intake.move(80);
+            allyTicks = 0;
+        } else if (reading == Reading::ALLY) {
+            intake.move(0);
+            intakeMode = IntakeMode::OFF;
+            allyTicks++;
         }
-        if (allyTicks == 3) break;
+        if (allyTicks == 1) {
+            break;
+        }
         pros::delay(OPTICAL_INTEGRATION_TIME);
     }
+
     optical.set_led_pwm(0);
 }
 

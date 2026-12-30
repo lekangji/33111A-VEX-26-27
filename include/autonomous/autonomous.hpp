@@ -20,4 +20,6 @@ struct AutonRoute {
 extern const AutonRoute autonRoutes[];
 extern const int NUM_AUTONS;
 
+extern void colortoggle();
+
 #pragma endregion
