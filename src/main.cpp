@@ -18,7 +18,7 @@ pros::MotorGroup rightMotors({10, 20}, pros::MotorGears::blue);
 
 // Intake motors
 pros::Motor intake(2, pros::v5::MotorGears::blue, pros::v5::MotorUnits::degrees);
-pros::MotorGroup lift({15, -16}, pros::v5::MotorGears::blue, pros::v5::MotorUnits::degrees);
+pros::MotorGroup lift({15, -16}, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees);
 pros::Motor wrist(-19, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees);
 pros::Motor claw(-14, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees);
 
@@ -104,12 +104,13 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);  // define controller
 
 #pragma region GLOBAL CONSTANTS  /*### GLOBAL CONSTANTS ###*/
 const bool CONTROLLER_DISPLAY_ENABLED = true;  // whether controller display task is enabled
+const bool MACROS_ENABLED = false;
 
 const int LOOP_DELAY = 20;  // loop delay in milliseconds
 #pragma endregion
 
 #pragma region AUTON  /*### AUTON VARIABLES ###*/
-int autonSelection = 3;  // ### DEFAULT AUTON INDEX
+std::atomic<int> autonSelection{3};  // ### DEFAULT AUTON INDEX
 AllianceColor allianceColor = AllianceColor::BLUE;
 
 const AutonRoute autonRoutes[] = {
@@ -144,7 +145,6 @@ DriveMode driveMode = DriveMode::ARCADE;  // default drive mode
 IntakeMode intakeMode = IntakeMode::OFF;
 DeploymentPhase deployment = DeploymentPhase::IDLE;
 
-bool macroInProgress = false;  // whether an teleop macro is currently running,
 #pragma endregion
 
 #pragma region TASKS  /*### TASKS ###*/
@@ -160,12 +160,9 @@ void initialize() {
     chassis.calibrate();
 
     lift.set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
-    lift.set_gearing_all(pros::E_MOTOR_GEAR_BLUE);
 
     wrist.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
-    wrist.set_gearing(pros::E_MOTOR_GEAR_GREEN);
     claw.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
-    claw.set_gearing(pros::E_MOTOR_GEAR_GREEN);
 
     printf("Now initializing AI Vision Sensor on port %u...\n", robotvision::SENSOR_PORT);
     robotvision::initialize();

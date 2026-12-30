@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
+
 #pragma region AUTON  /*### AUTON VARIABLES ###*/
-extern int autonSelection;  // ### DEFAULT AUTON INDEX
+extern std::atomic<int> autonSelection;  // ### DEFAULT AUTON INDEX
 
 enum class AllianceColor {
     RED,

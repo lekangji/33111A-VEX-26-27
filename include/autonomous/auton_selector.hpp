@@ -7,19 +7,18 @@ class AutonSelector {
     AutonSelector(int routeCount, int initialIndex);
 
     bool select(int index);
-    bool confirm();
+    bool toggleConfirmation();
     void setEditingAllowed(bool allowed);
 
     int routeCount() const;
     int selectedIndex() const;
-    int confirmedIndex() const;
     bool editingAllowed() const;
-    bool hasPendingSelection() const;
+    bool isConfirmed() const;
 
   private:
     int routeCount_;
     int selectedIndex_;
-    int confirmedIndex_;
+    bool confirmed_ = false;
     bool editingAllowed_;
 };
 

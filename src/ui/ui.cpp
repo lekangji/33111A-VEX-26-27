@@ -34,7 +34,7 @@ constexpr auto SUCCESS = rgb(0x42D392);
 constexpr auto WARNING = rgb(0xFFBC66);
 constexpr auto ERROR = rgb(0xFF5A67);
 constexpr auto CONFIRM = rgb(0x176B50);
-constexpr auto PENDING = rgb(0xC77A00);
+constexpr auto UNCONFIRMED = rgb(0xC77A00);
 constexpr auto RED_IDLE = rgb(0x54242D);
 constexpr auto RED_ACTIVE = rgb(0xA62F40);
 constexpr auto BLUE_IDLE = rgb(0x183A70);
@@ -322,44 +322,42 @@ void refreshAutonUi() {
     if (!selectionModel.has_value()) return;
 
     const bool editing = selectionModel->editingAllowed();
-    const bool pending = selectionModel->hasPendingSelection();
+    const bool confirmed = selectionModel->isConfirmed();
+    const bool canSelect = editing && !confirmed;
     const int selected = selectionModel->selectedIndex();
-    const int confirmed = selectionModel->confirmedIndex();
+    const bool hasRoute = selected >= 0 && selected < NUM_AUTONS;
 
     for (int index = 0; index < NUM_AUTONS && index < ROUTE_ROWS * ROUTE_COLS; ++index) {
         lv_obj_t* button = ui.routeButtons[index];
         if (button == nullptr) continue;
 
         const bool isSelected = index == selected;
-        const auto border = index == confirmed ? palette::SUCCESS : isSelected ? palette::ACCENT : palette::BORDER;
-        lv_obj_set_style_bg_color(button, routeColor(index, isSelected), 0);
+        const auto border = isSelected ? (confirmed ? palette::SUCCESS : palette::ACCENT) : palette::BORDER;
+        lv_obj_set_style_bg_color(button, canSelect ? routeColor(index, isSelected) : palette::SURFACE, 0);
         lv_obj_set_style_border_width(button, isSelected ? 3 : 1, 0);
         lv_obj_set_style_border_color(button, border, 0);
+        lv_obj_set_style_text_color(button, canSelect ? palette::TEXT : palette::MUTED, 0);
 
-        if (editing) {
+        if (canSelect) {
             lv_obj_remove_state(button, LV_STATE_DISABLED);
         } else {
             lv_obj_add_state(button, LV_STATE_DISABLED);
         }
     }
 
-    if (confirmed >= 0 && confirmed < NUM_AUTONS) {
-        if (pending) {
-            lv_label_set_text_fmt(ui.routeStatus, "PENDING: %s  |  %s", autonRoutes[selected].name, competitionMode());
-            lv_label_set_text(ui.confirmLabel, "CONFIRM ROUTE");
-        } else {
-            lv_label_set_text_fmt(ui.routeStatus, "READY: %s  |  %s", autonRoutes[confirmed].name, competitionMode());
-            lv_label_set_text(ui.confirmLabel, editing ? "ROUTE CONFIRMED" : competitionMode());
-        }
-        updateTextColor(ui.routeStatus, pending ? palette::WARNING : palette::SUCCESS);
-        updateTextColor(ui.confirmLabel, pending ? palette::BACKGROUND : palette::TEXT);
-        lv_obj_set_style_bg_color(ui.confirmButton, pending ? palette::PENDING : palette::CONFIRM, 0);
+    if (hasRoute) {
+        lv_label_set_text_fmt(ui.routeStatus, "%s: %s  |  %s", confirmed ? "CONFIRMED" : "SELECTED",
+                              autonRoutes[selected].name, competitionMode());
+        lv_label_set_text(ui.confirmLabel, confirmed ? "UNCONFIRM ROUTE" : "CONFIRM ROUTE");
+        updateTextColor(ui.routeStatus, confirmed ? palette::SUCCESS : palette::ACCENT);
+        updateTextColor(ui.confirmLabel, confirmed ? palette::TEXT : palette::BACKGROUND);
+        lv_obj_set_style_bg_color(ui.confirmButton, confirmed ? palette::CONFIRM : palette::UNCONFIRMED, 0);
     } else {
         lv_label_set_text(ui.routeStatus, "NO AUTON ROUTES");
         lv_label_set_text(ui.confirmLabel, "UNAVAILABLE");
     }
 
-    if (editing && pending) {
+    if (editing && hasRoute) {
         lv_obj_remove_state(ui.confirmButton, LV_STATE_DISABLED);
     } else {
         lv_obj_add_state(ui.confirmButton, LV_STATE_DISABLED);
@@ -374,7 +372,10 @@ void routeClicked(lv_event_t* event) {
         return;
     }
     const auto rawIndex = reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event));
-    if (selectionModel->select(static_cast<int>(rawIndex))) refreshAutonUi();
+    if (selectionModel->select(static_cast<int>(rawIndex))) {
+        autonSelection.store(selectionModel->selectedIndex());
+        refreshAutonUi();
+    }
 }
 
 void confirmClicked(lv_event_t* event) {
@@ -384,10 +385,7 @@ void confirmClicked(lv_event_t* event) {
         refreshAutonUi();
         return;
     }
-    if (selectionModel->confirm()) {
-        autonSelection = selectionModel->confirmedIndex();
-        refreshAutonUi();
-    }
+    if (selectionModel->toggleConfirmation()) refreshAutonUi();
 }
 
 void motorPageClicked(lv_event_t* event) {
@@ -443,10 +441,10 @@ void telemetryTask(void*) {
 }
 
 void refreshOverview(const TelemetrySnapshot& snapshot, const char* mode) {
-    const int confirmed = selectionModel->confirmedIndex();
+    const int selected = selectionModel->selectedIndex();
     updateLabel(ui.statusMode, mode);
     updateLabel(ui.statusAuton, "Route: %s",
-                confirmed >= 0 && confirmed < NUM_AUTONS ? autonRoutes[confirmed].name : "NONE");
+                selected >= 0 && selected < NUM_AUTONS ? autonRoutes[selected].name : "NONE");
     updateLabel(ui.statusBattery, "%.0f%%   %.2f V", snapshot.batteryPercent, snapshot.batteryVoltage);
     updateLabel(ui.statusBatteryDetail, "%.2f A   %.1f W   %.0f C", snapshot.batteryCurrent,
                 snapshot.batteryPower, snapshot.batteryTemperature);
@@ -669,7 +667,8 @@ void createFieldTab(lv_obj_t* tab) {
 }  // namespace
 
 void initialize() {
-    selectionModel.emplace(NUM_AUTONS, autonSelection);
+    selectionModel.emplace(NUM_AUTONS, autonSelection.load());
+    autonSelection.store(selectionModel->selectedIndex());
 
     lv_obj_t* screen = lv_screen_active();
     lv_obj_clean(screen);

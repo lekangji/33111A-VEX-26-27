@@ -26,7 +26,7 @@ enum class LiftInput {
     IDLE,
     RAISE,
     LOWER,
-    CALIBRATE
+    BRAKE
 };
 
 enum class DeploymentPhase {
@@ -73,6 +73,7 @@ extern pros::Controller controller;
 /*### GLOBAL CONSTANTS ###*/
 #pragma region GLOBAL CONSTANTS
 extern const bool CONTROLLER_DISPLAY_ENABLED;  // whether controller display task is enabled
+extern const bool MACROS_ENABLED;
 
 extern const int LOOP_DELAY;  // loop delay in milliseconds
 #pragma endregion
