@@ -2,7 +2,7 @@
 
 #include "lemlib/api.hpp"  // https://lemlib.readthedocs.io/en/stable/index.html
 #include "main.h"
-#include "subsystems/intake.hpp"
+#include "controlled_motor.hpp"
 
 /*### ENUMS ###*/
 #pragma region ENUMS
@@ -25,14 +25,16 @@ struct MotorEntry {
 
 /*### HARDWARE ###*/
 #pragma region HARDWARE
-extern pros::MotorGroup leftMotors;
-extern pros::MotorGroup rightMotors;
-
 struct Robot {
-    Intake intake;
-    pros::MotorGroup lift;
-    pros::Motor wrist;
-    pros::Motor claw;
+    Robot();
+
+    pros::MotorGroup leftMotors;
+    pros::MotorGroup rightMotors;
+    ControlledMotor<pros::Motor> intake;
+    ControlledMotor<pros::MotorGroup> lift;
+    ControlledMotor<pros::Motor> wrist;
+    ControlledMotor<pros::Motor> claw;
+    lemlib::Chassis chassis;
 };
 
 extern Robot robot;
@@ -45,7 +47,6 @@ extern pros::Rotation horizontalEncoder;
 extern MotorEntry motors[];
 extern const int NUM_MOTORS;
 
-extern lemlib::Chassis chassis;
 extern pros::Controller controller;
 #pragma endregion
 

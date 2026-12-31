@@ -1,9 +1,10 @@
 #include "main.h"
 
-#include "autonomous/ai_vision.hpp"
+#include <initializer_list>
+
 #include "autonomous/autonomous.hpp"
+#include "beta/pid_test.hpp"
 #include "robot.hpp"
-#include "teleop/pid_test.hpp"
 #include "teleop/tasks.hpp"
 #include "teleop/teleop.hpp"
 #include "ui/ui.hpp"
@@ -12,40 +13,18 @@
 // # Pneumatics
 // none this year
 
-// # Motors
-// Drivetrain motor groups
-pros::MotorGroup leftMotors({-1, -12}, pros::MotorGears::blue);
-pros::MotorGroup rightMotors({10, 20}, pros::MotorGears::blue);
-
-// Intake motors
-Robot robot{
-    .intake = Intake(),
-    .lift = pros::MotorGroup({15, -16}, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees),
-    .wrist = pros::Motor(-19, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees),
-    .claw = pros::Motor(-14, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees),
-};
-
 MotorEntry motors[] = {
     {2, "int"},
     {15, "l1"},
     {16, "l2"},
-    {19, "wrist"},
-    {14, "claw"},
+    {9, "wrist"},
+    {8, "claw"},
     {1, "Ldr"},
     {12, "Ldr"},
     {10, "Rdr"},
     {20, "Rdr"},
 };
 const int NUM_MOTORS = sizeof(motors) / sizeof(motors[0]);
-
-// drivetrain settings
-lemlib::Drivetrain drivetrain(&leftMotors,                 // left motor group
-                              &rightMotors,                // right motor group
-                              10.75,                       // track width (dist between center of wheels width) - 10.25
-                              lemlib::Omniwheel::NEW_275,  // using 2.75 in omnis
-                              360,                         // drivetrain rpm
-                              8                            // horizontal drift is 6 (bc center traction - should be 8, 6 safer)
-);
 
 // lateral motion controller
 lemlib::ControllerSettings lateralController(7,    // proportional gain (kP) (10) - 10
@@ -74,7 +53,6 @@ lemlib::ControllerSettings angularController(2.3,  // proportional gain (kP) (2)
 pros::Imu inertial(18);  // inertial sensor
 
 pros::Optical optical(11);  // optical sensor
-const int OPTICAL_INTEGRATION_TIME = 100;
 
 pros::Rotation horizontalEncoder(-13);                                                              // horizontal tracking wheel on port 13
 lemlib::TrackingWheel horizontalTrackingWheel(&horizontalEncoder, lemlib::Omniwheel::NEW_2, -2.5);  // -2
@@ -99,17 +77,31 @@ lemlib::ExpoDriveCurve steerCurve(10,   // joystick deadband out of 127
                                   1.03  // expo curve gain
 );
 
-// create the chassis
-lemlib::Chassis chassis(drivetrain, lateralController, angularController, odomSensors, &throttleCurve, &steerCurve);
+Robot::Robot()
+    // # Motors
+    // Drivetrain motor groups
+    : leftMotors({-1, -12}, pros::MotorGears::blue),
+      rightMotors({10, 20}, pros::MotorGears::blue),
+      // Intake motors
+      intake(cancelDeployment, 2, pros::MotorGears::blue, pros::MotorUnits::degrees),
+      lift(cancelDeployment, std::initializer_list<std::int8_t>{15, -16}, pros::MotorGears::green,
+           pros::MotorUnits::degrees),
+      wrist(cancelDeployment, -9, pros::MotorGears::green, pros::MotorUnits::degrees),
+      claw(cancelDeployment, -8, pros::MotorGears::green, pros::MotorUnits::degrees),
+      // create the chassis
+      chassis(lemlib::Drivetrain(              // drivetrain settings
+                  &leftMotors,                 // left motor group
+                  &rightMotors,                // right motor group
+                  10.75,                       // track width (dist between center of wheels width) - 10.25
+                  lemlib::Omniwheel::NEW_275,  // using 2.75 in omnis
+                  360,                         // drivetrain rpm
+                  8                            // horizontal drift is 6 (bc center traction - should be 8, 6 safer)
+                  ),
+              lateralController, angularController, odomSensors, &throttleCurve, &steerCurve) {}
+
+Robot robot;
 
 pros::Controller controller(pros::E_CONTROLLER_MASTER);  // define controller
-#pragma endregion
-
-#pragma region GLOBAL CONSTANTS  /*### GLOBAL CONSTANTS ###*/
-const bool CONTROLLER_DISPLAY_ENABLED = true;  // whether controller display task is enabled
-const bool MACROS_ENABLED = true;
-
-const int LOOP_DELAY = 20;  // loop delay in milliseconds
 #pragma endregion
 
 #pragma region AUTON  /*### AUTON VARIABLES ###*/
@@ -140,7 +132,14 @@ RumbleEvent rumbles[] = {
 const int NUM_RUMBLES = sizeof(rumbles) / sizeof(rumbles[0]);
 #pragma endregion
 
-// Drivetrain GLOBAL VARIABLES
+constexpr bool CONTROLLER_DISPLAY_ENABLED = true;  // whether controller display task is enabled
+constexpr bool MACROS_ENABLED = true;
+constexpr bool PID_TEST_ENABLED = false;
+
+const int LOOP_DELAY = 20;  // loop delay in milliseconds
+
+const int OPTICAL_INTEGRATION_TIME = 100;
+
 DriveMode driveMode = DriveMode::ARCADE;  // default drive mode
 
 pros::Task* controllerDisplayTask = nullptr;
@@ -151,35 +150,35 @@ void initialize() {
     printf("Now calibrating inertial + chassis...\n");
     inertial.reset();
     pros::delay(150);
-    chassis.calibrate();
+    robot.chassis.calibrate();
 
     robot.lift.set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
 
     robot.wrist.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
     robot.claw.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
 
-    printf("Now initializing AI Vision Sensor on port %u...\n", robotvision::SENSOR_PORT);
-    robotvision::initialize();
-
     printf("Now initializing LVGL Brain UI...\n");
     brain_ui::initialize();
 }
 
 void opcontrol() {
-    pid_test::reset();
+    // dont let auton do anything
+    robot.lift.release_direct_control();
+    robot.wrist.release_direct_control();
+    robot.claw.release_direct_control();
+    robot.chassis.cancelAllMotions();  // cancel any auton motions
+
+    if constexpr (PID_TEST_ENABLED) pid_test::runDriverControl();
     if (CONTROLLER_DISPLAY_ENABLED) {
         controllerDisplayTask = new pros::Task(controllerDisplay, nullptr, "Controller Display");
         if (controllerDisplayTask != nullptr) controllerDisplayTask->set_priority(4);  // prio ranges from 1-16, default 8
     }
 
-    chassis.cancelAllMotions();  // cancel any auton motions
-
     while (true) {
-        const bool pidTestActive = pid_test::update();
-        if (!pidTestActive) controlDrivetrain();
+        controlDrivetrain();
         controlIntake();
         controlLift();
-        if (!pidTestActive) controlMacros();
+        controlMacros();
 
         pros::delay(LOOP_DELAY);
     }

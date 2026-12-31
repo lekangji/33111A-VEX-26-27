@@ -1,7 +1,7 @@
 #include "ui/ui.hpp"
 
 #include "autonomous/autonomous.hpp"
-#include "field_coordinates.hpp"
+#include "beta/field_coordinates.hpp"
 #include "liblvgl/lvgl.h"
 #include "robot.hpp"
 #include "autonomous/auton_selector.hpp"
@@ -412,7 +412,7 @@ void telemetryTask(void*) {
         next.controllerConnected = controller.is_connected();
         next.fieldConnected = pros::competition::is_connected();
 
-        next.pose = chassis.getPose();
+        next.pose = robot.chassis.getPose();
         next.timestampMs = pros::millis();
         next.ready = std::isfinite(next.pose.x) && std::isfinite(next.pose.y) && std::isfinite(next.pose.theta);
 

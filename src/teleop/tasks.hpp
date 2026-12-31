@@ -4,4 +4,5 @@
 
 extern pros::Task* controllerDisplayTask;
 
+using ControllerDisplayOverride = bool (*)();
 void controllerDisplay(void* param);

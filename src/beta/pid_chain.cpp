@@ -1,4 +1,4 @@
-#include "teleop/pid_chain.hpp"
+#include "beta/pid_chain.hpp"
 
 #include <algorithm>
 #include <array>
@@ -112,7 +112,7 @@ MotorData readMotors(const pros::MotorGroup& motors) {
 }
 
 LocalPose localPose() {
-    const auto pose = chassis.getPose();
+    const auto pose = robot.chassis.getPose();
     const float dx = pose.x - origin.x;
     const float dy = pose.y - origin.y;
     return {dx * cosHeading - dy * sinHeading, dx * sinHeading + dy * cosHeading,
@@ -126,15 +126,15 @@ void startLeg() {
     trace.begin = sampleCount;
     trace.startedMs = elapsed();
     if (leg.move == Move::TURN) {
-        chassis.turnToHeading(origin.theta + leg.heading, timeoutMs,
+        robot.chassis.turnToHeading(origin.theta + leg.heading, timeoutMs,
                               {.maxSpeed = maxSpeed, .minSpeed = leg.minSpeed, .earlyExitRange = leg.earlyExit});
     } else {
-        chassis.moveToPoint(origin.x + leg.right * cosHeading + leg.forward * sinHeading,
+        robot.chassis.moveToPoint(origin.x + leg.right * cosHeading + leg.forward * sinHeading,
                             origin.y - leg.right * sinHeading + leg.forward * cosHeading, timeoutMs,
                             {.forwards = leg.move == Move::FORWARD, .maxSpeed = maxSpeed,
                              .minSpeed = static_cast<float>(leg.minSpeed), .earlyExitRange = leg.earlyExit});
     }
-    trace.sawMotion = chassis.isInMotion();
+    trace.sawMotion = robot.chassis.isInMotion();
 }
 
 void paceLog() {
@@ -253,8 +253,8 @@ void exportTrace(void*) {
 
 Status finish(const char* reason) {
     if (reason) {
-        chassis.cancelAllMotions();
-        chassis.tank(0, 0, true);
+        robot.chassis.cancelAllMotions();
+        robot.chassis.tank(0, 0, true);
     }
     endReason = reason ? reason : "complete";
     writing.store(true);
@@ -274,7 +274,7 @@ void start(unsigned runNumber) {
     run = runNumber;
     step = 0;
     legs = {};
-    origin = chassis.getPose();
+    origin = robot.chassis.getPose();
     sinHeading = std::sin(origin.theta * radiansPerDegree);
     cosHeading = std::cos(origin.theta * radiansPerDegree);
     imuOrigin = sensorValue(inertial.get_rotation());
@@ -290,10 +290,10 @@ Status update(const char* cancelReason) {
 
     auto& trace = legs[step];
     const int ms = elapsed();
-    const bool moving = chassis.isInMotion();
+    const bool moving = robot.chassis.isInMotion();
     samples[sampleCount++] = {ms, moving, localPose(), sensorValue(inertial.get_rotation()) - imuOrigin,
                               sensorValue(horizontalEncoder.get_position()) - trackerOrigin,
-                              sensorValue(pros::battery::get_voltage()), readMotors(leftMotors), readMotors(rightMotors)};
+                              sensorValue(pros::battery::get_voltage()), readMotors(robot.leftMotors), readMotors(robot.rightMotors)};
     trace.sawMotion |= moving;
     if (!trace.sawMotion && ms - trace.startedMs >= startGraceMs) return finish("motion_did_not_start");
     if (moving && ms - trace.startedMs >= timeoutMs + observeMs) return finish("motion_did_not_end");

@@ -1,6 +1,6 @@
-#include "autonomous/odom_fusion.hpp"
+#include "beta/odom_fusion.hpp"
 
-#include "field_coordinates.hpp"
+#include "beta/field_coordinates.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -73,7 +73,7 @@ void submit(const LandmarkObservation* observations, std::size_t count) {
     const std::uint32_t now = pros::millis();
     if (now - priorStatus.lastCorrectionMs < config.minimumCorrectionIntervalMs) return;
 
-    const lemlib::Pose odom = chassis.getPose();
+    const lemlib::Pose odom = robot.chassis.getPose();
     bool accepted = false;
     float bestInnovation = config.maxInnovationIn + 1.0F;
     float bestX = 0.0F;
@@ -146,12 +146,12 @@ bool correctAbsolutePose(const lemlib::Pose& measuredRobotPose,
         return false;
     }
 
-    const lemlib::Pose odom = chassis.getPose();
+    const lemlib::Pose odom = robot.chassis.getPose();
     const float x = odom.x + (measuredRobotPose.x - odom.x) * positionWeight;
     const float y = odom.y + (measuredRobotPose.y - odom.y) * positionWeight;
     const float headingError = wrapDegrees(measuredRobotPose.theta - odom.theta);
     const float heading = wrapDegrees(odom.theta + headingError * headingWeight);
-    chassis.setPose(x, y, heading);
+    robot.chassis.setPose(x, y, heading);
     return true;
 }
 

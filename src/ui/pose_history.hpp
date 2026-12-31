@@ -1,6 +1,6 @@
 #pragma once
 
-#include "field_coordinates.hpp"
+#include "beta/field_coordinates.hpp"
 #include "lemlib/pose.hpp"
 
 #include <array>

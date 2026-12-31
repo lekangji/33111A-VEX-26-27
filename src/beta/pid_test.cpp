@@ -1,12 +1,14 @@
-#include "teleop/pid_test.hpp"
+#include "beta/pid_test.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
 
+#include "beta/pid_chain.hpp"
 #include "robot.hpp"
-#include "teleop/pid_chain.hpp"
+#include "teleop/tasks.hpp"
+#include "teleop/teleop.hpp"
 
 namespace pid_test {
 namespace {
@@ -56,23 +58,23 @@ void publish(Phase phase) {
 void startMotion(Phase phase) {
     publish(phase);
     motion = {};
-    motion.origin = chassis.getPose();
+    motion.origin = robot.chassis.getPose();
     motion.startedMs = pros::millis();
 
     if (phase == Phase::TURNING) {
-        chassis.turnToHeading(motion.origin.theta + turnDegrees, timeoutMs, {.maxSpeed = maxSpeed});
+        robot.chassis.turnToHeading(motion.origin.theta + turnDegrees, timeoutMs, {.maxSpeed = maxSpeed});
     } else {
         const double heading = motion.origin.theta * std::numbers::pi / 180.0;
-        chassis.moveToPoint(motion.origin.x + driveInches * std::sin(heading),
+        robot.chassis.moveToPoint(motion.origin.x + driveInches * std::sin(heading),
                             motion.origin.y + driveInches * std::cos(heading), timeoutMs,
                             {.maxSpeed = maxSpeed});
     }
-    motion.sawMotion = chassis.isInMotion();
+    motion.sawMotion = robot.chassis.isInMotion();
 }
 
 void cancel(const char* reason) {
-    chassis.cancelAllMotions();
-    chassis.tank(0, 0, true);
+    robot.chassis.cancelAllMotions();
+    robot.chassis.tank(0, 0, true);
     std::printf("PID run=%u motion=%s canceled=%s\n", run,
                 result.phase == Phase::TURNING ? "turn" : "drive", reason);
     std::fflush(stdout);
@@ -81,7 +83,7 @@ void cancel(const char* reason) {
 
 void sampleMotion() {
     const int elapsedMs = static_cast<int>(pros::millis() - motion.startedMs);
-    const bool moving = chassis.isInMotion();
+    const bool moving = robot.chassis.isInMotion();
     motion.sawMotion |= moving;
     if (!motion.sawMotion && elapsedMs >= motionStartGraceMs) {
         cancel("motion_did_not_start");
@@ -93,7 +95,7 @@ void sampleMotion() {
     }
 
     const bool turning = result.phase == Phase::TURNING;
-    const auto pose = chassis.getPose();
+    const auto pose = robot.chassis.getPose();
     // LemLib headings are clockwise from +Y. Measure drive error in the starting frame.
     const double heading = motion.origin.theta * std::numbers::pi / 180.0;
     const double dx = pose.x - motion.origin.x;
@@ -136,8 +138,6 @@ void sampleMotion() {
     }
 }
 
-} // namespace
-
 void reset() {
     if (result.phase == Phase::CHAINING) chain::update("driver_mode_ended");
     publish(Phase::INACTIVE);
@@ -170,7 +170,7 @@ bool update() {
     }
     if (downPressed) {
         reset();
-    } else if (MACROS_ENABLED && startPressed && !chain::exporting() && !chassis.isInMotion()) {
+    } else if (startPressed && !chain::exporting() && !robot.chassis.isInMotion()) {
         const bool up = controller.get_digital(pros::E_CONTROLLER_DIGITAL_UP) == 1;
         const bool left = controller.get_digital(pros::E_CONTROLLER_DIGITAL_LEFT) == 1;
         if (up && !left) {
@@ -220,6 +220,28 @@ bool display() {
     controller.print(2, 0, "%-15s", active ? "Down to cancel" : "Down to close");
     pros::delay(100);
     return true;
+}
+
+} // namespace
+
+[[noreturn]] void runDriverControl() {
+    reset();
+    if (CONTROLLER_DISPLAY_ENABLED) {
+        static ControllerDisplayOverride displayOverride = display;
+        controllerDisplayTask = new pros::Task(controllerDisplay, &displayOverride, "Controller Display");
+        if (controllerDisplayTask != nullptr) controllerDisplayTask->set_priority(4);
+    }
+
+    robot.chassis.cancelAllMotions();
+    while (true) {
+        const bool pidTestActive = update();
+        if (!pidTestActive) controlDrivetrain();
+        controlIntake();
+        controlLift();
+        if (!pidTestActive) controlMacros();
+
+        pros::delay(LOOP_DELAY);
+    }
 }
 
 } // namespace pid_test
